@@ -1,0 +1,147 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: DynamoDB tables for Email Agent Assistant
+
+Parameters:
+  Environment:
+    Type: String
+    Default: dev
+    AllowedValues:
+      - dev
+      - staging
+      - prod
+    Description: Environment name
+
+Resources:
+  # Emails Table
+  EmailsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub 'email-agent-emails-${Environment}'
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: PK
+          AttributeType: S
+        - AttributeName: SK
+          AttributeType: S
+        - AttributeName: GSI1PK
+          AttributeType: S
+        - AttributeName: GSI1SK
+          AttributeType: S
+      KeySchema:
+        - AttributeName: PK
+          KeyType: HASH
+        - AttributeName: SK
+          KeyType: RANGE
+      GlobalSecondaryIndexes:
+        - IndexName: GSI1
+          KeySchema:
+            - AttributeName: GSI1PK
+              KeyType: HASH
+            - AttributeName: GSI1SK
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+      SSESpecification:
+        SSEEnabled: true
+        SSEType: KMS
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      Tags:
+        - Key: Application
+          Value: email-agent
+        - Key: Environment
+          Value: !Ref Environment
+
+  # User Preferences Table
+  PreferencesTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub 'email-agent-preferences-${Environment}'
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: PK
+          AttributeType: S
+        - AttributeName: SK
+          AttributeType: S
+      KeySchema:
+        - AttributeName: PK
+          KeyType: HASH
+        - AttributeName: SK
+          KeyType: RANGE
+      SSESpecification:
+        SSEEnabled: true
+        SSEType: KMS
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      Tags:
+        - Key: Application
+          Value: email-agent
+        - Key: Environment
+          Value: !Ref Environment
+
+  # Digests Table
+  DigestsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub 'email-agent-digests-${Environment}'
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: PK
+          AttributeType: S
+        - AttributeName: SK
+          AttributeType: S
+      KeySchema:
+        - AttributeName: PK
+          KeyType: HASH
+        - AttributeName: SK
+          KeyType: RANGE
+      SSESpecification:
+        SSEEnabled: true
+        SSEType: KMS
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      TimeToLiveSpecification:
+        AttributeName: ttl
+        Enabled: true
+      Tags:
+        - Key: Application
+          Value: email-agent
+        - Key: Environment
+          Value: !Ref Environment
+
+Outputs:
+  EmailsTableName:
+    Description: Name of the Emails DynamoDB table
+    Value: !Ref EmailsTable
+    Export:
+      Name: !Sub '${AWS::StackName}-EmailsTableName'
+
+  EmailsTableArn:
+    Description: ARN of the Emails DynamoDB table
+    Value: !GetAtt EmailsTable.Arn
+    Export:
+      Name: !Sub '${AWS::StackName}-EmailsTableArn'
+
+  PreferencesTableName:
+    Description: Name of the Preferences DynamoDB table
+    Value: !Ref PreferencesTable
+    Export:
+      Name: !Sub '${AWS::StackName}-PreferencesTableName'
+
+  PreferencesTableArn:
+    Description: ARN of the Preferences DynamoDB table
+    Value: !GetAtt PreferencesTable.Arn
+    Export:
+      Name: !Sub '${AWS::StackName}-PreferencesTableArn'
+
+  DigestsTableName:
+    Description: Name of the Digests DynamoDB table
+    Value: !Ref DigestsTable
+    Export:
+      Name: !Sub '${AWS::StackName}-DigestsTableName'
+
+  DigestsTableArn:
+    Description: ARN of the Digests DynamoDB table
+    Value: !GetAtt DigestsTable.Arn
+    Export:
+      Name: !Sub '${AWS::StackName}-DigestsTableArn'
