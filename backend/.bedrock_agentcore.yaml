@@ -1,0 +1,31 @@
+# AgentCore CLI Configuration
+# This file is used by the agentcore CLI for deployment
+
+# Agent configuration
+agent:
+  name: email-agent
+  entrypoint: app/agent/runtime.py
+  runtime: PYTHON_3_11
+  deployment_type: direct_code_deploy
+  requirements_file: requirements.txt
+
+# Memory configuration (optional - set AGENTCORE_MEMORY_ID env var)
+# memory:
+#   enabled: true
+#   memory_id: ${AGENTCORE_MEMORY_ID}
+
+# Environment variables for the deployed agent
+# These can be set during deployment with: agentcore launch --env KEY=VALUE
+# Required environment variables:
+#   - AGENTCORE_MEMORY_ID: AgentCore Memory resource ID for conversation persistence
+#   - AWS_REGION: AWS region (defaults to us-west-2)
+#   - BEDROCK_MODEL_ID: Bedrock model ID (defaults to amazon.nova-pro-v1:0)
+
+# OpenTelemetry configuration (enabled by default)
+# otel:
+#   enabled: true
+
+# Session configuration
+session:
+  idle_timeout: 900  # 15 minutes
+  max_lifetime: 28800  # 8 hours

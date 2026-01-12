@@ -260,58 +260,58 @@ This implementation plan breaks down the development of the Personalized Email A
 - [x] 12. Checkpoint - Backend API
   - Ensure all tests pass, ask the user if questions arise.
 
-- [ ] 13. AgentCore Runtime Deployment
-  - [ ] 13.1 Create AgentCore Runtime wrapper
+- [x] 13. AgentCore Runtime Deployment
+  - [x] 13.1 Create AgentCore Runtime wrapper
     - Create `backend/app/agent/runtime.py` with BedrockAgentCoreApp
     - Implement @app.entrypoint invoke function
     - Handle chat, analyze, and digest actions
     - _Requirements: 9.1, 9.2, 9.3_
 
-  - [ ] 13.2 Create deployment configuration
+  - [x] 13.2 Create deployment configuration
     - Create requirements.txt for deployment
     - Configure agentcore CLI settings
     - Set up environment variables for MEMORY_ID
     - _Requirements: 9.1, 9.2_
 
-- [ ] 14. Frontend Implementation
-  - [ ] 14.1 Implement authentication flow
+- [x] 14. Frontend Implementation
+  - [x] 14.1 Implement authentication flow
     - Create `frontend/src/app/login/page.tsx` with Google OAuth button
     - Create `frontend/src/app/auth/callback/page.tsx` for OAuth callback
     - Store tokens in secure cookies/session
     - _Requirements: 1.1, 8.1_
 
-  - [ ] 14.2 Implement dashboard page
+  - [x] 14.2 Implement dashboard page
     - Create `frontend/src/app/dashboard/page.tsx`
     - Display daily digest summary
     - Show priority-grouped email list
     - _Requirements: 8.1_
 
-  - [ ] 14.3 Implement email detail view
+  - [x] 14.3 Implement email detail view
     - Create `frontend/src/app/emails/[id]/page.tsx`
     - Display full email content
     - Show AI summary and recommendations
     - Display action items
     - _Requirements: 8.2_
 
-  - [ ] 14.4 Implement chat interface
+  - [x] 14.4 Implement chat interface
     - Create `frontend/src/components/ChatInterface.tsx`
     - Implement message history display
     - Implement message sending to API
     - Display agent responses
     - _Requirements: 8.3_
 
-  - [ ] 14.5 Implement loading states and error handling
+  - [x] 14.5 Implement loading states and error handling
     - Add loading indicators for API calls
     - Implement error boundaries
     - Display user-friendly error messages
     - _Requirements: 8.4_
 
-  - [ ] 14.6 Implement responsive design
+  - [x] 14.6 Implement responsive design
     - Ensure mobile-friendly layout
     - Test on various screen sizes
     - _Requirements: 8.5_
 
-- [ ] 15. Final Checkpoint - Integration
+- [x] 15. Final Checkpoint - Integration
   - Ensure all tests pass, ask the user if questions arise.
   - Verify end-to-end flow from authentication to email analysis
 

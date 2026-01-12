@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.error_handlers import register_error_handlers
 from app.api.routes import router
+from app.api.auth_routes import router as auth_router
 
 app = FastAPI(
     title="Email Agent API",
@@ -26,6 +27,7 @@ register_error_handlers(app)
 
 # Register API routes
 app.include_router(router)
+app.include_router(auth_router)
 
 
 @app.get("/health")

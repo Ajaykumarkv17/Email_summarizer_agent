@@ -25,6 +25,9 @@ from app.agent.priority_classifier import (
     get_priority_classifier,
 )
 
+# Note: runtime module is imported separately for AgentCore deployment
+# from app.agent.runtime import app, invoke
+
 __all__ = [
     "EmailAgentService",
     "EmailAnalysisResult",
