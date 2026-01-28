@@ -1,11 +1,36 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/lib/auth-context';
+import { syncEmails } from '@/lib/api';
 import MobileNav from './MobileNav';
 
-export default function Header() {
+interface HeaderProps {
+  onSyncComplete?: () => void;
+}
+
+export default function Header({ onSyncComplete }: HeaderProps) {
   const { user, logout } = useAuth();
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [syncMessage, setSyncMessage] = useState<string | null>(null);
+
+  const handleSync = async () => {
+    setIsSyncing(true);
+    setSyncMessage(null);
+    try {
+      const result = await syncEmails();
+      setSyncMessage(`Synced ${result.emails_synced} emails`);
+      onSyncComplete?.();
+      // Clear message after 3 seconds
+      setTimeout(() => setSyncMessage(null), 3000);
+    } catch (err) {
+      setSyncMessage('Sync failed');
+      setTimeout(() => setSyncMessage(null), 3000);
+    } finally {
+      setIsSyncing(false);
+    }
+  };
 
   return (
     <header className="bg-white border-b border-gray-200 sticky top-0 z-40">
@@ -33,6 +58,33 @@ export default function Header() {
 
           {/* Desktop User Menu */}
           <div className="hidden sm:flex items-center gap-4">
+            {/* Sync Button */}
+            <button
+              onClick={handleSync}
+              disabled={isSyncing}
+              className="flex items-center gap-2 px-3 py-1.5 text-sm bg-primary-50 text-primary-700 rounded-lg hover:bg-primary-100 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <svg
+                className={`w-4 h-4 ${isSyncing ? 'animate-spin' : ''}`}
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+                />
+              </svg>
+              {isSyncing ? 'Syncing...' : 'Sync Emails'}
+            </button>
+
+            {/* Sync Status Message */}
+            {syncMessage && (
+              <span className="text-sm text-green-600">{syncMessage}</span>
+            )}
+
             {user && (
               <span className="text-sm text-gray-600 truncate max-w-[200px]">
                 {user.email}

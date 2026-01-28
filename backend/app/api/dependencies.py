@@ -1,6 +1,6 @@
 """FastAPI dependencies for authentication and authorization."""
 
-from typing import Annotated
+from typing import Annotated, NamedTuple
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -11,6 +11,12 @@ from app.config import settings
 
 # HTTP Bearer token security scheme
 security = HTTPBearer()
+
+
+class AuthenticatedUser(NamedTuple):
+    """Authenticated user with user_id and access token."""
+    user_id: str
+    access_token: str
 
 
 def get_auth_service() -> AuthService:
@@ -28,21 +34,18 @@ def get_auth_service() -> AuthService:
     )
 
 
-async def get_current_user_id(
+async def get_current_user(
     credentials: Annotated[HTTPAuthorizationCredentials, Depends(security)],
     auth_service: Annotated[AuthService, Depends(get_auth_service)],
-) -> str:
-    """Validate authentication token and extract user_id.
-    
-    This dependency validates the Bearer token from the Authorization header
-    and returns the authenticated user's ID.
+) -> AuthenticatedUser:
+    """Validate authentication token and return user info with token.
     
     Args:
         credentials: HTTP Bearer token credentials from request header.
         auth_service: AuthService instance for token validation.
     
     Returns:
-        The authenticated user's ID.
+        AuthenticatedUser with user_id and access_token.
     
     Raises:
         HTTPException: 401 Unauthorized if token is missing, invalid, or expired.
@@ -73,8 +76,32 @@ async def get_current_user_id(
             headers={"WWW-Authenticate": "Bearer"},
         )
     
-    return validation_result.user_id
+    return AuthenticatedUser(user_id=validation_result.user_id, access_token=access_token)
 
 
-# Type alias for dependency injection
+async def get_current_user_id(
+    credentials: Annotated[HTTPAuthorizationCredentials, Depends(security)],
+    auth_service: Annotated[AuthService, Depends(get_auth_service)],
+) -> str:
+    """Validate authentication token and extract user_id.
+    
+    This dependency validates the Bearer token from the Authorization header
+    and returns the authenticated user's ID.
+    
+    Args:
+        credentials: HTTP Bearer token credentials from request header.
+        auth_service: AuthService instance for token validation.
+    
+    Returns:
+        The authenticated user's ID.
+    
+    Raises:
+        HTTPException: 401 Unauthorized if token is missing, invalid, or expired.
+    """
+    user = await get_current_user(credentials, auth_service)
+    return user.user_id
+
+
+# Type aliases for dependency injection
 CurrentUserId = Annotated[str, Depends(get_current_user_id)]
+CurrentUser = Annotated[AuthenticatedUser, Depends(get_current_user)]

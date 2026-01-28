@@ -157,3 +157,19 @@ export async function logout(): Promise<void> {
   }
   clearAuthTokens();
 }
+
+/**
+ * Sync response type.
+ */
+export interface SyncResponse {
+  success: boolean;
+  emails_synced: number;
+  message: string;
+}
+
+/**
+ * Sync emails from Gmail.
+ */
+export async function syncEmails(): Promise<SyncResponse> {
+  return apiRequest<SyncResponse>('/api/sync', { method: 'POST' });
+}

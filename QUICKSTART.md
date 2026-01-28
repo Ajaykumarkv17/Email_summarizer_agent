@@ -63,7 +63,7 @@ aws --version
 
 1. Go to [Google Cloud Console](https://console.cloud.google.com/)
 2. Click **Select a project** → **New Project**
-3. Enter project name: `email-agent-assistant`
+3. Enter project name: `  `
 4. Click **Create**
 
 ### Step 2: Enable Gmail API
@@ -72,23 +72,54 @@ aws --version
 2. Search for "Gmail API"
 3. Click **Gmail API** → **Enable**
 
-### Step 3: Configure OAuth Consent Screen
+### Step 3: Configure OAuth Consent Screen (New Google Cloud Console UI)
 
-1. Go to **APIs & Services** → **OAuth consent screen**
-2. Select **External** user type → **Create**
-3. Fill in the required fields:
+The Google Cloud Console has a new navigation structure. Follow these steps:
+
+#### 3.1 Configure Branding
+1. In the left sidebar, click **Branding**
+2. Fill in:
    - **App name**: `Email Agent Assistant`
-   - **User support email**: Your email
-   - **Developer contact email**: Your email
-4. Click **Save and Continue**
-5. On **Scopes** page, click **Add or Remove Scopes**
-6. Add these scopes:
-   - `https://www.googleapis.com/auth/gmail.readonly`
-   - `https://www.googleapis.com/auth/userinfo.email`
-   - `https://www.googleapis.com/auth/userinfo.profile`
-7. Click **Save and Continue**
-8. On **Test users** page, add your Gmail address
-9. Click **Save and Continue** → **Back to Dashboard**
+   - **User support email**: Select your email from dropdown
+3. Scroll down and add **Developer contact email**: Your email
+4. Click **Save**
+
+> 💡 Skip optional fields (logo, app domain, privacy policy, terms of service) for localhost development.
+
+#### 3.2 Configure Audience
+1. In the left sidebar, click **Audience**
+2. Under **User type**, select **External**
+3. Under **Publishing status**, keep it as **Testing**
+4. Click **Save**
+
+#### 3.3 Add Test Users
+1. Still on the **Audience** page, scroll down to **Test users**
+2. Click **+ Add users**
+3. Enter your Gmail address (the one you'll use to test the app)
+4. Click **Add**
+
+> ⚠️ **Important**: Only test users listed here can access the app while in "Testing" mode.
+
+#### 3.4 Configure Data Access (Scopes)
+1. In the left sidebar, click **Data Access**
+2. Click **Add or remove scopes**
+3. In the dialog that appears:
+   - **Option A**: Search for scopes in the filter box
+   - **Option B**: Scroll down to **Manually add scopes** and paste these URLs one at a time:
+     ```
+     https://www.googleapis.com/auth/gmail.readonly
+     https://www.googleapis.com/auth/userinfo.email
+     https://www.googleapis.com/auth/userinfo.profile
+     ```
+4. Check the boxes next to each scope
+5. Click **Update**
+
+> 📝 **If you don't see Gmail scopes**: Make sure you enabled the Gmail API first (Step 2). Go back to **APIs & Services** → **Library** → search "Gmail API" → **Enable**.
+
+#### 3.5 Verify Configuration
+Your Data Access page should now show:
+- **Non-sensitive scopes**: `userinfo.email`, `userinfo.profile`
+- **Sensitive scopes**: `gmail.readonly`
 
 ### Step 4: Create OAuth Credentials
 
@@ -143,15 +174,24 @@ aws configure
 ```bash
 # Navigate to infrastructure directory
 cd infrastructure/cloudformation
+```
 
-# Deploy the CloudFormation stack
+**Windows (PowerShell/CMD) - run as single line:**
+```powershell
+aws cloudformation deploy --template-file dynamodb-tables.yaml --stack-name email-agent-dynamodb-dev --parameter-overrides Environment=dev --region us-west-2
+```
+
+**macOS/Linux:**
+```bash
 aws cloudformation deploy \
   --template-file dynamodb-tables.yaml \
   --stack-name email-agent-dynamodb-dev \
   --parameter-overrides Environment=dev \
   --region us-west-2
+```
 
-# Verify tables were created
+**Verify tables were created:**
+```bash
 aws dynamodb list-tables --region us-west-2
 ```
 
@@ -168,30 +208,41 @@ Expected output:
 
 ### Step 4: Create Amazon Cognito User Pool
 
+**Windows (PowerShell/CMD) - run as single line:**
+```powershell
+aws cognito-idp create-user-pool --pool-name email-agent-users-dev --auto-verified-attributes email --username-attributes email --policies "PasswordPolicy={MinimumLength=8,RequireUppercase=true,RequireLowercase=true,RequireNumbers=true,RequireSymbols=false}" --region us-west-2
+```
+
+**macOS/Linux:**
 ```bash
-# Create User Pool
 aws cognito-idp create-user-pool \
   --pool-name email-agent-users-dev \
   --auto-verified-attributes email \
   --username-attributes email \
   --policies "PasswordPolicy={MinimumLength=8,RequireUppercase=true,RequireLowercase=true,RequireNumbers=true,RequireSymbols=false}" \
   --region us-west-2
-
-# Note the UserPoolId from the output
 ```
 
+📝 **Note the `Id` from the output** (looks like `us-west-2_xxxxxxxxx`)
+
+**Create User Pool Client (replace YOUR_USER_POOL_ID):**
+
+**Windows:**
+```powershell
+aws cognito-idp create-user-pool-client --user-pool-id YOUR_USER_POOL_ID --client-name email-agent-web-client --explicit-auth-flows ALLOW_USER_PASSWORD_AUTH ALLOW_REFRESH_TOKEN_AUTH --supported-identity-providers COGNITO --region us-west-2
+```
+
+**macOS/Linux:**
 ```bash
-# Create User Pool Client (replace YOUR_USER_POOL_ID)
 aws cognito-idp create-user-pool-client \
   --user-pool-id YOUR_USER_POOL_ID \
   --client-name email-agent-web-client \
-  --generate-secret \
   --explicit-auth-flows ALLOW_USER_PASSWORD_AUTH ALLOW_REFRESH_TOKEN_AUTH \
   --supported-identity-providers COGNITO \
   --region us-west-2
-
-# Note the ClientId from the output
 ```
+
+📝 **Note the `ClientId` from the output**
 
 ```
 📝 Note down:

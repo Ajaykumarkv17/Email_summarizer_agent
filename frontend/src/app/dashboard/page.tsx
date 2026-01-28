@@ -1,9 +1,9 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
-import { apiRequest, isAuthenticated } from '@/lib/api';
+import { apiRequest, isAuthenticated, syncEmails } from '@/lib/api';
 import { DigestResponse, EmailListResponse, EmailWithAnalysis, PriorityLevel } from '@/lib/types';
 import Header from '@/components/Header';
 import EmailCard from '@/components/EmailCard';
@@ -17,6 +17,7 @@ export default function DashboardPage() {
   const [digest, setDigest] = useState<DigestResponse | null>(null);
   const [emails, setEmails] = useState<EmailWithAnalysis[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [isSyncing, setIsSyncing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedPriority, setSelectedPriority] = useState<PriorityLevel | 'all'>('all');
   const [isChatOpen, setIsChatOpen] = useState(false);
@@ -27,31 +28,58 @@ export default function DashboardPage() {
     }
   }, [authLoading, router]);
 
+  const fetchData = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
+
+    try {
+      // Fetch digest and emails in parallel
+      const [digestData, emailsData] = await Promise.all([
+        apiRequest<DigestResponse>('/api/digest').catch(() => null),
+        apiRequest<EmailListResponse>('/api/emails?page=1&page_size=50'),
+      ]);
+
+      setDigest(digestData);
+      setEmails(emailsData.emails);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load data');
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  // Auto-sync on first load if no emails exist
+  const performInitialSync = useCallback(async () => {
+    // Check if this is first visit (no emails synced yet)
+    const hasInitialSync = localStorage.getItem('initial_sync_done');
+    if (hasInitialSync) return;
+
+    setIsSyncing(true);
+    try {
+      await syncEmails();
+      localStorage.setItem('initial_sync_done', 'true');
+      await fetchData(); // Refresh data after sync
+    } catch (err) {
+      console.error('Initial sync failed:', err);
+    } finally {
+      setIsSyncing(false);
+    }
+  }, [fetchData]);
+
   useEffect(() => {
     if (authLoading || !isAuthenticated()) return;
 
-    const fetchData = async () => {
-      setIsLoading(true);
-      setError(null);
-
-      try {
-        // Fetch digest and emails in parallel
-        const [digestData, emailsData] = await Promise.all([
-          apiRequest<DigestResponse>('/api/digest').catch(() => null),
-          apiRequest<EmailListResponse>('/api/emails?page=1&page_size=50'),
-        ]);
-
-        setDigest(digestData);
-        setEmails(emailsData.emails);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to load data');
-      } finally {
-        setIsLoading(false);
+    const initDashboard = async () => {
+      await fetchData();
+      // Check if we need initial sync (no emails loaded)
+      const emailsData = await apiRequest<EmailListResponse>('/api/emails?page=1&page_size=1').catch(() => ({ emails: [] }));
+      if (emailsData.emails.length === 0) {
+        await performInitialSync();
       }
     };
 
-    fetchData();
-  }, [authLoading]);
+    initDashboard();
+  }, [authLoading, fetchData, performInitialSync]);
 
   // Filter emails by priority
   const filteredEmails = selectedPriority === 'all'
@@ -76,7 +104,7 @@ export default function DashboardPage() {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <Header />
+      <Header onSyncComplete={fetchData} />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {/* Page Title */}
@@ -86,6 +114,16 @@ export default function DashboardPage() {
             Your AI-powered email overview
           </p>
         </div>
+
+        {/* Initial Sync Banner */}
+        {isSyncing && (
+          <div className="mb-6 p-4 bg-primary-50 border border-primary-200 rounded-lg flex items-center gap-3">
+            <LoadingSpinner size="sm" />
+            <p className="text-sm text-primary-700">
+              Syncing your emails for the first time. This may take a moment...
+            </p>
+          </div>
+        )}
 
         {error && (
           <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg">

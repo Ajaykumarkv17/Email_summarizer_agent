@@ -4,22 +4,30 @@ from datetime import datetime, timedelta
 from typing import Annotated, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.api.dependencies import CurrentUserId
 from app.config import settings
 from app.models import (
+    ActionItem,
     ChatRequest,
     ChatResponse,
     DigestResponse,
+    EmailAnalysis,
     EmailDetailResponse,
     EmailListResponse,
+    EmailSummary,
     EmailWithAnalysis,
     PriorityLevel,
     PriorityUpdateRequest,
+    Recommendation,
     SyncResponse,
 )
 from app.storage.dynamodb_service import DynamoDBConfig, EmailStorageService
 
+
+# HTTP Bearer security for accessing credentials
+security = HTTPBearer()
 
 # Create router
 router = APIRouter(prefix="/api", tags=["email-agent"])
@@ -319,24 +327,18 @@ async def chat_with_agent(
     Raises:
         HTTPException: 500 if agent interaction fails
     """
-    from app.agent.email_agent import EmailAgentService
+    from app.agent.email_agent import get_email_agent_service
     
-    # Initialize agent service
-    agent_service = EmailAgentService(
-        memory_id=settings.agentcore_memory_id,
-        region=settings.aws_region,
-    )
+    # Get singleton agent service
+    agent_service = get_email_agent_service()
     
     # Generate session_id if not provided
     session_id = request.session_id or f"{user_id}_{datetime.utcnow().timestamp()}"
     
     try:
-        # Chat with agent
-        response_text = await agent_service.chat(
-            user_id=user_id,
-            message=request.message,
-            session_id=session_id,
-        )
+        # Use the underlying Strands agent for chat
+        result = agent_service.agent(request.message)
+        response_text = str(result)
         
         return ChatResponse(
             response=response_text,
@@ -418,12 +420,14 @@ async def update_email_priority(
 async def sync_emails(
     user_id: CurrentUserId,
     storage: StorageService,
+    credentials: Annotated[HTTPAuthorizationCredentials, Depends(security)],
 ) -> SyncResponse:
     """Trigger email sync from Gmail.
     
     Args:
         user_id: Authenticated user ID from token
         storage: Storage service instance
+        credentials: HTTP Bearer credentials containing Gmail access token
     
     Returns:
         SyncResponse with sync status
@@ -432,34 +436,105 @@ async def sync_emails(
         HTTPException: 500 if sync fails
     """
     from app.gmail.service import GmailService
-    from app.agent.email_agent import EmailAgentService
+    from app.agent.email_agent import get_email_agent_service
+    from app.models import EmailAnalysis, EmailSummary, ActionItem, Recommendation
+    from app.models.enums import Sentiment, UrgencyLevel, ActionItemStatus
     
     try:
-        # Initialize services
-        gmail_service = GmailService(credentials_manager=None)  # Will use stored credentials
-        agent_service = EmailAgentService(
-            memory_id=settings.agentcore_memory_id,
-            region=settings.aws_region,
+        # Get the access token (which is the Google OAuth token)
+        access_token = credentials.credentials
+        
+        # Initialize Gmail service with credentials
+        gmail_service = GmailService()
+        gmail_credentials = GmailService.create_credentials_from_token(
+            access_token=access_token,
+            client_id=settings.google_client_id,
+            client_secret=settings.google_client_secret,
         )
+        gmail_service.set_credentials(gmail_credentials)
+        
+        # Get agent service
+        agent_service = get_email_agent_service()
         
         # Fetch emails from Gmail
-        emails = await gmail_service.fetch_emails(user_id=user_id, max_results=50)
+        emails = gmail_service.fetch_emails(max_results=50)
         
         # Process and store each email
         emails_synced = 0
         for email in emails:
-            # Analyze email
-            analysis = await agent_service.process_email(email=email, user_id=user_id)
-            
-            # Store email with analysis
-            await storage.store_email(user_id=user_id, email=email, analysis=analysis)
-            emails_synced += 1
+            try:
+                # Analyze email using the agent
+                analysis_result = agent_service.analyze_single_email(
+                    email_id=email.metadata.message_id,
+                    sender=email.metadata.sender,
+                    subject=email.metadata.subject,
+                    body=email.body_plain or "",
+                    received_at=email.metadata.date.isoformat(),
+                )
+                
+                # Map sentiment
+                sentiment_map = {
+                    "positive": Sentiment.POSITIVE,
+                    "negative": Sentiment.NEGATIVE,
+                    "neutral": Sentiment.NEUTRAL,
+                }
+                sentiment = sentiment_map.get(
+                    analysis_result.sentiment.value, Sentiment.NEUTRAL
+                )
+                
+                # Determine urgency
+                urgency = UrgencyLevel.URGENT if analysis_result.is_urgent else UrgencyLevel.NO_RUSH
+                
+                # Convert to EmailAnalysis model for storage
+                analysis = EmailAnalysis(
+                    summary=EmailSummary(
+                        email_id=email.metadata.message_id,
+                        key_points=[analysis_result.summary] if analysis_result.summary else [],
+                        sender_context=f"From: {email.metadata.sender_name or email.metadata.sender}",
+                        urgency_level=urgency,
+                        sentiment=sentiment,
+                        category=analysis_result.recommendation.category,
+                    ),
+                    priority=analysis_result.classification.priority_level,
+                    recommendations=[
+                        Recommendation(
+                            email_id=email.metadata.message_id,
+                            action_type=action,
+                            suggestion=rec_text,
+                            priority=5,
+                        )
+                        for action, rec_text in zip(
+                            analysis_result.recommendation.suggested_actions,
+                            analysis_result.recommendation.recommendations,
+                        )
+                    ],
+                    action_items=[
+                        ActionItem(
+                            email_id=email.metadata.message_id,
+                            task=f"Review: {email.metadata.subject}",
+                            deadline=None,
+                            status=ActionItemStatus.PENDING,
+                        )
+                    ] if analysis_result.requires_response else [],
+                )
+                
+                # Store email with analysis
+                await storage.store_email(user_id=user_id, email=email, analysis=analysis)
+                emails_synced += 1
+            except Exception as e:
+                # Log but continue with other emails
+                import logging
+                logging.warning(f"Failed to process email {email.metadata.message_id}: {e}")
+                continue
         
         return SyncResponse(
             success=True,
             emails_synced=emails_synced,
             message=f"Successfully synced {emails_synced} emails",
         )
+        
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
